@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#faf8ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tally</title>
+<style>
+:root{color-scheme:light;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;color:#211a2d;background:#faf8ff;--ink:#211a2d;--mute:#60566e;--line:#e2dbea;--accent:#5b3690;--tint:#f1e9fb}
+*{box-sizing:border-box}body{margin:0}main{max-width:520px;margin:auto;padding:26px 18px max(32px,env(safe-area-inset-bottom))}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+h1{font-size:38px;letter-spacing:-.065em;margin:0}h2{font-size:20px;margin:0 0 12px}h3{font-size:14px;margin:16px 0 6px;color:var(--mute)}p{margin:0;line-height:1.45}button,input{font:inherit}button{cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:12px;background:white;color:var(--ink);padding:8px 12px;font-weight:650}button:focus-visible,input:focus-visible{outline:3px solid #8360bf;outline-offset:2px}button:disabled{opacity:.55;cursor:default}button[aria-pressed=true]{color:#fff;background:var(--accent);border-color:var(--accent)}.panel{background:#fff;border:1px solid var(--line);border-radius:22px;padding:18px;margin-bottom:12px}.eyebrow{font-size:11px;font-weight:750;letter-spacing:.13em;text-transform:uppercase;color:var(--mute)}.total{text-align:right}.total strong{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}.stepper{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:10px;text-align:center;margin-top:9px}.stepper button{font-size:25px}.amount{font-size:54px;font-weight:740;letter-spacing:-.05em;line-height:1.1;font-variant-numeric:tabular-nums}.fractions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}.fractions button{font-size:22px;background:var(--tint)}.fractions button[aria-pressed=true]{background:var(--accent)}.primary{width:100%;background:var(--accent);border-color:var(--accent);color:#fff;font-size:18px;min-height:52px}.statusline{display:flex;gap:8px;justify-content:space-between;align-items:center;min-height:44px;padding-top:6px}.statusline p,.muted{font-size:14px;color:var(--mute)}[hidden]{display:none!important}.history ul{list-style:none;margin:0;padding:0}.history li{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:50px;padding:4px 0}.history li span{color:var(--mute);font-size:14px}.history li button{padding:6px 11px}.history li strong{margin-right:6px}.settings{padding:8px 4px;color:var(--mute);font-size:14px}summary{cursor:pointer;font-weight:650;padding:8px 0}.settings p{margin:6px 0 10px}.backup-actions{display:flex;gap:8px;flex-wrap:wrap}dialog{width:min(calc(100vw - 32px),420px);border:1px solid var(--line);border-radius:18px;padding:20px;color:var(--ink);background:white}dialog::backdrop{background:#240d3a78}dialog label{display:block;margin:10px 0}dialog input{width:100%;min-height:48px;border-radius:8px;border:1px solid var(--line);padding:8px;color:var(--ink);background:white;font-size:16px}dialog .actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}.minor{color:var(--accent)}.warn{background:#fff3ea;border:1px solid #c97a45;border-radius:10px;padding:10px;margin-bottom:12px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Tally</h1><div class="total"><span class="eyebrow">Today</span><strong id="today">0</strong></div></header>
+<p id="storageError" class="warn" role="alert" hidden>Device storage isn’t available. Tally can’t safely save entries here.</p>
+<section class="panel" aria-labelledby="logTitle">
+<h2 class="eyebrow" id="logTitle">Amount to log</h2>
+<div class="stepper"><button id="minus" type="button" aria-label="Subtract one tablet">−</button><output class="amount" id="amount" aria-live="polite">1</output><button id="plus" type="button" aria-label="Add one tablet">+</button></div>
+<div class="fractions" aria-label="Add a fraction"><button type="button" data-frac="1" aria-label="Add one quarter" aria-pressed="false">¼</button><button type="button" data-frac="2" aria-label="Add one half" aria-pressed="false">½</button><button type="button" data-frac="3" aria-label="Add three quarters" aria-pressed="false">¾</button></div>
+<button type="button" class="primary" id="log">Log 1</button>
+<div class="statusline"><p id="status" role="status"></p><button class="minor" id="undo" type="button" hidden>Undo</button></div>
+</section>
+<section class="panel history" aria-labelledby="histTitle"><h2 id="histTitle">History</h2><div id="history"></div></section>
+<details class="settings"><summary>Privacy & backups</summary><p>Entries stay in this browser on this device. They aren’t uploaded or synced. Clearing website data can erase them. Export a backup before switching devices or browsers. Backup files contain your log, so keep them private.</p><div class="backup-actions"><button type="button" id="export">Export backup</button><button type="button" id="import">Import backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p>Just a log, not a dosing guide.</p></details>
+</main>
+<dialog id="editor"><form id="editForm"><h2>Edit entry</h2><p id="editTime" class="muted"></p><label>Amount <input id="editAmount" type="number" inputmode="decimal" min="0.25" step="0.25" required></label><div class="actions"><button type="button" id="remove">Delete</button><button type="button" id="cancel">Cancel</button><button type="submit">Save</button></div></form></dialog>
+<script>
+'use strict';
+const KEY='tally.entries.v1';
+const get=id=>document.getElementById(id);
+const signs=['','¼','½','¾'];
+const format=q=>{const w=Math.floor(q/4), f=signs[q%4];return w?(f?w+' '+f:String(w)):(f||'0')};
+const dayKey=t=>{const d=new Date(t);return [d.getFullYear(),d.getMonth()+1,d.getDate()].join('-')};
+let entries=[], whole=1, fraction=0, undoState=null, editing=null, storageOK=true;
+const valid=e=>e && typeof e.id==='string' && e.id.length>0 && e.id.length<=128 && Number.isSafeInteger(e.q) && e.q>0 && e.q<=40000 && Number.isFinite(e.at) && Math.abs(e.at)<=8640000000000000;
+function checked(list){if(!Array.isArray(list)||!list.every(valid)||new Set(list.map(e=>e.id)).size!==list.length)throw Error('Invalid entries');return list.map(({id,q,at})=>({id,q,at}));}
+function storageWarning(){storageOK=false;get('storageError').hidden=false;renderSelectors();}
+try{const raw=localStorage.getItem(KEY);if(raw!==null)entries=checked(JSON.parse(raw));const probe=KEY+'.probe';localStorage.setItem(probe,'1');localStorage.removeItem(probe);}catch{storageWarning();}
+function persist(next){try{localStorage.setItem(KEY,JSON.stringify(next));entries=next;return true;}catch{storageWarning();return false;}}
+function renderSelectors(){const q=whole*4+fraction;get('amount').textContent=format(q);get('minus').disabled=whole===0;get('plus').disabled=whole>=9999;get('log').disabled=!storageOK||q===0;get('log').textContent=q?'Log '+format(q):'Choose an amount';document.querySelectorAll('[data-frac]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.frac)===fraction)));get('undo').hidden=!undoState;get('undo').disabled=!storageOK;get('import').disabled=!storageOK;}
+function formatTime(t){return new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});}
+function formatDay(t){return new Date(t).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});}
+function element(tag,content){const n=document.createElement(tag);if(content!==undefined)n.textContent=content;return n;}
+function renderHistory(){const today=dayKey(Date.now());const groups=new Map();for(const e of [...entries].sort((a,b)=>b.at-a.at)){const d=dayKey(e.at);if(!groups.has(d))groups.set(d,[]);groups.get(d).push(e);}const total=rows=>rows.reduce((n,e)=>n+e.q,0);get('today').textContent=format(total(groups.get(today)||[]));const root=get('history');root.replaceChildren();if(!entries.length){const p=element('p','No entries yet.');p.className='muted';root.append(p);return;}for(const [day,rows] of groups){root.append(element('h3',(day===today?'Today':formatDay(rows[0].at))+' · '+format(total(rows))+' total'));const ul=element('ul');for(const e of rows){const li=element('li'), data=element('div'), b=element('button','Edit');data.append(element('strong',format(e.q)),element('span',formatTime(e.at)));b.type='button';b.disabled=!storageOK;b.setAttribute('aria-label','Edit '+format(e.q)+' at '+formatDay(e.at)+' '+formatTime(e.at));b.onclick=()=>edit(e.id);li.append(data,b);ul.append(li);}root.append(ul);}}
+function draw(){renderSelectors();renderHistory();}
+function change(next,message){const previous=entries;if(!persist(next))return false;undoState=previous;draw();get('status').textContent=message;return true;}
+function edit(id){editing=entries.find(e=>e.id===id);if(!editing)return;get('editTime').textContent=formatDay(editing.at)+' · '+formatTime(editing.at);get('editAmount').value=editing.q/4;get('editor').showModal();}
+get('minus').onclick=()=>{whole=Math.max(0,whole-1);renderSelectors();};
+get('plus').onclick=()=>{whole=Math.min(9999,whole+1);renderSelectors();};
+document.querySelectorAll('[data-frac]').forEach(b=>b.onclick=()=>{const q=Number(b.dataset.frac);fraction=q===fraction?0:q;renderSelectors();});
+get('log').onclick=()=>{const q=whole*4+fraction;if(q<=0||!storageOK)return;const now=Date.now();const id=globalThis.crypto?.randomUUID?.()??(now+'-'+Math.random().toString(36).slice(2));if(change([...entries,{id,q,at:now}],'Logged '+format(q)+'.')){whole=1;fraction=0;renderSelectors();}};
+get('undo').onclick=()=>{if(undoState&&persist(undoState)){undoState=null;draw();get('status').textContent='Last change undone.';}};
+get('cancel').onclick=()=>get('editor').close();
+get('editForm').onsubmit=ev=>{ev.preventDefault();if(!editing)return;const q=Number(get('editAmount').value)*4;if(!Number.isSafeInteger(q)||q<=0||q>40000){get('editAmount').setCustomValidity('Use a positive amount in steps of 0.25, up to 10,000.');get('editAmount').reportValidity();return;}if(change(entries.map(e=>e.id===editing.id?{...e,q}:e),'Entry updated.'))get('editor').close();};
+get('editAmount').oninput=()=>get('editAmount').setCustomValidity('');
+get('remove').onclick=()=>{if(editing&&change(entries.filter(e=>e.id!==editing.id),'Entry deleted.'))get('editor').close();};
+get('editor').addEventListener('close',()=>{editing=null;get('editAmount').setCustomValidity('');});
+get('export').onclick=()=>{const blob=new Blob([JSON.stringify({format:'tally-v1',entries},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=element('a');a.href=url;a.download='tally-backup-'+dayKey(Date.now())+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+get('import').onclick=()=>get('file').click();
+get('file').onchange=async()=>{const file=get('file').files[0];get('file').value='';if(!file)return;try{if(file.size>5000000)throw Error('File too large');const data=JSON.parse(await file.text());if(data?.format!=='tally-v1')throw Error('Invalid backup');const incoming=checked(data.entries),existing=new Set(entries.map(e=>e.id)),newEntries=incoming.filter(e=>!existing.has(e.id));if(!newEntries.length){get('status').textContent='No new entries in that backup.';return;}change([...entries,...newEntries],newEntries.length+' entries imported.');}catch{get('status').textContent='Couldn’t read that Tally backup.';}};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)draw();});
+window.addEventListener('storage',event=>{if(event.key!==KEY&&event.key!==null)return;try{const raw=localStorage.getItem(KEY);entries=raw===null?[]:checked(JSON.parse(raw));undoState=null;draw();}catch{storageWarning();}});
+setInterval(()=>{if(!document.hidden)renderHistory();},60000);
+draw();
+</script>
+</body>
+</html>
